@@ -201,6 +201,79 @@ button:hover {
 
     .panel h2 { font-size: 26px; }
 }
+
+/* Phase 1 Menu & Instructions Enhancements */
+.menu-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    margin-top: 16px;
+}
+
+.menu-buttons button {
+    min-width: 140px;
+}
+
+button.sound-off {
+    opacity: 0.72;
+    border-color: #6b4248;
+    color: #e6b8be;
+}
+
+.modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(5, 14, 24, 0.85);
+    backdrop-filter: blur(4px);
+    display: none;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+    z-index: 1000;
+}
+
+.modal-overlay.open {
+    display: flex;
+}
+
+.modal-panel {
+    width: 100%;
+    max-width: 520px;
+    background: #102438;
+    border: 1px solid #345a75;
+    border-radius: 16px;
+    padding: 24px;
+    box-shadow: 0 0 35px rgba(0, 191, 255, 0.2);
+    text-align: left;
+}
+
+.modal-panel h3 {
+    color: #53d8ff;
+    font-size: 22px;
+    margin-bottom: 14px;
+    letter-spacing: 1px;
+}
+
+.modal-panel ul {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-bottom: 20px;
+    color: #d8eaf5;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.modal-panel li strong {
+    color: #53d8ff;
+}
+
+.modal-actions {
+    display: flex;
+    justify-content: flex-end;
+}
 </style>
 </head>
 
@@ -235,10 +308,29 @@ button:hover {
                     <br><br>
                     Use ARROW KEYS or WASD to move.
                 </p>
-                <button class="primary" id="startBtn">START GAME</button>
+                <div class="menu-buttons">
+                    <button class="primary" id="startBtn">START GAME</button>
+                    <button class="secondary" id="instructionsBtn">INSTRUCTIONS</button>
+                    <button class="secondary" id="soundBtn" aria-pressed="true">🔊 SOUND: ON</button>
+                </div>
             </div>
         </div>
 
+    </div>
+
+    <div class="modal-overlay" id="instructionsModal" role="dialog" aria-modal="true" aria-labelledby="instructionsTitle">
+        <div class="modal-panel">
+            <h3 id="instructionsTitle">⛈ HOW TO PLAY</h3>
+            <ul>
+                <li><strong>Objective:</strong> Survive the approaching storm and reach the safe shelter before time runs out.</li>
+                <li><strong>Movement Controls:</strong> Use <strong>Arrow Keys</strong> or <strong>WASD</strong> on desktop, or the on-screen D-pad on mobile.</li>
+                <li><strong>Safe Shelter:</strong> Navigate to the glowing <strong>green shelter</strong> zone to complete the level safely.</li>
+                <li><strong>Storm Danger:</strong> Avoid the <strong>red storm cells</strong> and obstacles—getting caught in a storm cell ends your run!</li>
+            </ul>
+            <div class="modal-actions">
+                <button class="primary" id="closeInstructionsBtn">CLOSE</button>
+            </div>
+        </div>
     </div>
 
     <div class="controls-info">
@@ -889,6 +981,44 @@ startBtn.addEventListener("click", startGame);
 document.getElementById("restartBtn").addEventListener("click", () => {
     startGame();
 });
+
+const instructionsBtn = document.getElementById("instructionsBtn");
+const instructionsModal = document.getElementById("instructionsModal");
+const closeInstructionsBtn = document.getElementById("closeInstructionsBtn");
+const soundBtn = document.getElementById("soundBtn");
+
+let soundEnabled = true;
+
+if (instructionsBtn && instructionsModal && closeInstructionsBtn) {
+    instructionsBtn.addEventListener("click", () => {
+        instructionsModal.classList.add("open");
+    });
+
+    closeInstructionsBtn.addEventListener("click", () => {
+        instructionsModal.classList.remove("open");
+    });
+
+    instructionsModal.addEventListener("click", (e) => {
+        if (e.target === instructionsModal) {
+            instructionsModal.classList.remove("open");
+        }
+    });
+
+    window.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && instructionsModal.classList.contains("open")) {
+            instructionsModal.classList.remove("open");
+        }
+    });
+}
+
+if (soundBtn) {
+    soundBtn.addEventListener("click", () => {
+        soundEnabled = !soundEnabled;
+        soundBtn.textContent = soundEnabled ? "🔊 SOUND: ON" : "🔇 SOUND: OFF";
+        soundBtn.setAttribute("aria-pressed", String(soundEnabled));
+        soundBtn.classList.toggle("sound-off", !soundEnabled);
+    });
+}
 
 createRain();
 setupLevel(1);

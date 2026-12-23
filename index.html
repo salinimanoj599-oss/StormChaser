@@ -289,8 +289,11 @@ button.sound-off {
 
         <div class="hud">
             <div class="hud-item">LEVEL: <span id="level">1</span></div>
+            <div class="hud-item">HP: <span id="health">100</span>%</div>
+            <div class="hud-item">SHELTERS: <span id="shelterProgress">0/1</span></div>
             <div class="hud-item">SCORE: <span id="score">0</span></div>
             <div class="hud-item">TIME: <span id="timer">60</span>s</div>
+            <div class="hud-item">STORM: <span id="dangerStatus">CLEAR</span></div>
         </div>
     </div>
 
@@ -349,8 +352,10 @@ button.sound-off {
         </div>
     </div>
 
-    <div style="display:flex;justify-content:center;gap:10px;margin-top:15px">
+    <div style="display:flex;justify-content:center;gap:10px;margin-top:15px;flex-wrap:wrap">
+        <button class="secondary" id="pauseBtn">⏸ PAUSE</button>
         <button class="secondary" id="restartBtn">↻ RESTART</button>
+        <button class="secondary" id="menuBtn">🏠 MAIN MENU</button>
     </div>
 
 </div>
@@ -365,8 +370,13 @@ const overlayText = document.getElementById("overlayText");
 const startBtn = document.getElementById("startBtn");
 
 const levelDisplay = document.getElementById("level");
+const healthDisplay = document.getElementById("health");
+const shelterProgressDisplay = document.getElementById("shelterProgress");
 const scoreDisplay = document.getElementById("score");
 const timerDisplay = document.getElementById("timer");
+const dangerStatusDisplay = document.getElementById("dangerStatus");
+const pauseBtn = document.getElementById("pauseBtn");
+const menuBtn = document.getElementById("menuBtn");
 
 const W = canvas.width;
 const H = canvas.height;
@@ -392,7 +402,10 @@ const player = {
     speed: 230,
     angle: 0,
     isMoving: false,
-    animTime: 0
+    animTime: 0,
+    health: 100,
+    maxHealth: 100,
+    invulnTimer: 0
 };
 
 let shelters = [];
@@ -423,6 +436,102 @@ function createRain() {
 function resetPlayer() {
     player.x = 65;
     player.y = 250;
+    player.health = player.maxHealth;
+    player.invulnTimer = 0;
+    player.isMoving = false;
+}
+
+let audioCtx = null;
+function playSound(type) {
+    if (typeof soundEnabled !== "undefined" && !soundEnabled) return;
+    try {
+        if (!audioCtx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            audioCtx = new AudioCtx();
+        }
+        if (audioCtx.state === "suspended") audioCtx.resume();
+
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        const now = audioCtx.currentTime;
+
+        if (type === "click") {
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(520, now);
+            gain.gain.setValueAtTime(0.08, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+            osc.start(now);
+            osc.stop(now + 0.08);
+        } else if (type === "shelter") {
+            osc.type = "triangle";
+            osc.frequency.setValueAtTime(523.25, now);
+            osc.frequency.setValueAtTime(659.25, now + 0.08);
+            osc.frequency.setValueAtTime(783.99, now + 0.16);
+            gain.gain.setValueAtTime(0.12, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+            osc.start(now);
+            osc.stop(now + 0.35);
+        } else if (type === "damage") {
+            osc.type = "sawtooth";
+            osc.frequency.setValueAtTime(160, now);
+            osc.frequency.exponentialRampToValueAtTime(75, now + 0.22);
+            gain.gain.setValueAtTime(0.14, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+            osc.start(now);
+            osc.stop(now + 0.22);
+        } else if (type === "victory") {
+            osc.type = "triangle";
+            osc.frequency.setValueAtTime(440, now);
+            osc.frequency.setValueAtTime(554.37, now + 0.1);
+            osc.frequency.setValueAtTime(659.25, now + 0.2);
+            osc.frequency.setValueAtTime(880, now + 0.3);
+            gain.gain.setValueAtTime(0.14, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+            osc.start(now);
+            osc.stop(now + 0.55);
+        } else if (type === "gameover") {
+            osc.type = "sawtooth";
+            osc.frequency.setValueAtTime(240, now);
+            osc.frequency.exponentialRampToValueAtTime(80, now + 0.45);
+            gain.gain.setValueAtTime(0.14, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+            osc.start(now);
+            osc.stop(now + 0.45);
+        }
+    } catch (_) {
+        // Ignore audio errors on restricted browsers
+    }
+}
+
+function updateHUD() {
+    if (levelDisplay) levelDisplay.textContent = level;
+    if (healthDisplay) healthDisplay.textContent = Math.max(0, Math.round(player.health));
+    if (scoreDisplay) scoreDisplay.textContent = score;
+    if (timerDisplay) timerDisplay.textContent = Math.ceil(timeLeft);
+    if (shelterProgressDisplay && shelters) {
+        const reachedCount = shelters.filter(s => s.reached).length;
+        shelterProgressDisplay.textContent = reachedCount + "/" + shelters.length;
+    }
+    if (dangerStatusDisplay && storms) {
+        let minDist = Infinity;
+        for (const st of storms) {
+            const d = distance(player.x, player.y, st.x, st.y) - st.r;
+            if (d < minDist) minDist = d;
+        }
+        if (minDist < 45) {
+            dangerStatusDisplay.textContent = "CRITICAL";
+            dangerStatusDisplay.style.color = "#ff5c65";
+        } else if (minDist < 110) {
+            dangerStatusDisplay.textContent = "WARNING";
+            dangerStatusDisplay.style.color = "#ffbe55";
+        } else {
+            dangerStatusDisplay.textContent = "CLEAR";
+            dangerStatusDisplay.style.color = "#53d8ff";
+        }
+    }
 }
 
 function setupLevel(n) {
@@ -593,6 +702,34 @@ function circleRectCollision(cx, cy, radius, rect) {
     return distance(cx, cy, closestX, closestY) < radius;
 }
 
+function circleCircleCollision(x1, y1, r1, x2, y2, r2) {
+    return distance(x1, y1, x2, y2) < r1 + r2;
+}
+
+function isPlayerColliding(x, y) {
+    for (const obstacle of obstacles) {
+        if (circleRectCollision(x, y, player.r, obstacle)) {
+            return true;
+        }
+    }
+    for (const tree of envDecorations.trees) {
+        if (circleCircleCollision(x, y, player.r, tree.x, tree.y, tree.r * 0.85)) {
+            return true;
+        }
+    }
+    for (const rock of envDecorations.rocks) {
+        if (circleCircleCollision(x, y, player.r, rock.x, rock.y, rock.r * 0.9)) {
+            return true;
+        }
+    }
+    for (const bush of envDecorations.bushes) {
+        if (circleCircleCollision(x, y, player.r, bush.x, bush.y, bush.r * 0.85)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 function update(dt) {
     if (gameState !== "playing") return;
 
@@ -630,20 +767,17 @@ function update(dt) {
     const oldX = player.x;
     const oldY = player.y;
 
+    // Axis-separated movement for smooth sliding along obstacles
     player.x += dx * player.speed * dt;
-    player.y += dy * player.speed * dt;
-
     player.x = Math.max(player.r, Math.min(W - player.r, player.x));
-    player.y = Math.max(player.r, Math.min(H - player.r, player.y));
+    if (isPlayerColliding(player.x, player.y)) {
+        player.x = oldX;
+    }
 
-    for (const obstacle of obstacles) {
-        if (circleRectCollision(
-            player.x, player.y, player.r, obstacle
-        )) {
-            player.x = oldX;
-            player.y = oldY;
-            break;
-        }
+    player.y += dy * player.speed * dt;
+    player.y = Math.max(player.r, Math.min(H - player.r, player.y));
+    if (isPlayerColliding(player.x, player.y)) {
+        player.y = oldY;
     }
 
     // Update moving storms
@@ -659,14 +793,24 @@ function update(dt) {
             storm.vy *= -1;
         }
 
-        // Storm collision
-        if (distance(
+        // Storm collision with health & temporary invulnerability
+        if (player.invulnTimer <= 0 && distance(
             player.x, player.y,
             storm.x, storm.y
         ) < player.r + storm.r - 3) {
-            loseGame("🌪 You were caught by a storm cell!");
-            return;
+            player.health = Math.max(0, player.health - 35);
+            player.invulnTimer = 1.2;
+            playSound("damage");
+            if (player.health <= 0) {
+                updateHUD();
+                loseGame("🌪 You were caught by a storm cell!");
+                return;
+            }
         }
+    }
+
+    if (player.invulnTimer > 0) {
+        player.invulnTimer = Math.max(0, player.invulnTimer - dt);
     }
 
     // Shelter collision
@@ -679,6 +823,7 @@ function update(dt) {
 
             shelter.reached = true;
             score += 100;
+            playSound("shelter");
 
             scoreDisplay.textContent = score;
 
@@ -816,6 +961,7 @@ function drawGrassPatch(x, y) {
     ctx.lineTo(x + 12, y - 7);
     ctx.stroke();
     ctx.restore();
+    updateHUD();
 }
 
 function drawBackground() {
@@ -1218,8 +1364,48 @@ if (soundBtn) {
     });
 }
 
+    if (pauseBtn) {
+        pauseBtn.addEventListener("click", () => {
+            playSound("click");
+            if (gameState === "playing") {
+                gameState = "paused";
+                overlayTitle.textContent = "⏸ PAUSED";
+                overlayText.innerHTML = "Game paused. Click RESUME to continue surviving the storm.";
+                startBtn.textContent = "RESUME";
+                overlay.style.display = "flex";
+                pauseBtn.textContent = "▶ RESUME";
+            } else if (gameState === "paused") {
+                gameState = "playing";
+                overlay.style.display = "none";
+                pauseBtn.textContent = "⏸ PAUSE";
+                lastTime = performance.now();
+                animationId = requestAnimationFrame(gameLoop);
+            }
+        });
+    }
+
+    if (menuBtn) {
+        menuBtn.addEventListener("click", () => {
+            playSound("click");
+            gameState = "menu";
+            if (animationId) {
+                cancelAnimationFrame(animationId);
+                animationId = null;
+            }
+            overlayTitle.textContent = "⛈ STORM CHASER";
+            overlayText.innerHTML = "A dangerous storm is approaching!<br>Navigate through obstacles and reach the safe shelter.<br>Avoid the red storm cells.<br><br>Use ARROW KEYS or WASD to move.";
+            startBtn.textContent = "START GAME";
+            overlay.style.display = "flex";
+            if (pauseBtn) pauseBtn.textContent = "⏸ PAUSE";
+            setupLevel(1);
+            updateHUD();
+            draw();
+        });
+    }
+
 createRain();
 setupLevel(1);
+updateHUD();
 draw();
 
 </script>

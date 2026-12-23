@@ -203,6 +203,10 @@ button:hover {
 }
 
 /* Phase 1 Menu & Instructions Enhancements */
+.hidden {
+    display: none !important;
+}
+
 .menu-buttons {
     display: flex;
     flex-wrap: wrap;
@@ -312,9 +316,14 @@ button.sound-off {
                     Use ARROW KEYS or WASD to move.
                 </p>
                 <div class="menu-buttons">
-                    <button class="primary" id="startBtn">START GAME</button>
-                    <button class="secondary" id="instructionsBtn">INSTRUCTIONS</button>
+                    <button class="primary" id="startBtn">▶ START GAME</button>
+                    <button class="secondary" id="instructionsBtn">📖 INSTRUCTIONS</button>
                     <button class="secondary" id="soundBtn" aria-pressed="true">🔊 SOUND: ON</button>
+                    <button class="primary hidden" id="nextLevelBtn">⏭ NEXT LEVEL</button>
+                    <button class="primary hidden" id="resumeBtn">▶ RESUME</button>
+                    <button class="secondary hidden" id="retryBtn">↻ RETRY</button>
+                    <button class="secondary hidden" id="overlayRestartBtn">↻ RESTART</button>
+                    <button class="secondary hidden" id="overlayMenuBtn">🏠 MAIN MENU</button>
                 </div>
             </div>
         </div>
@@ -507,7 +516,7 @@ function playSound(type) {
 }
 
 function updateHUD() {
-    if (levelDisplay) levelDisplay.textContent = level;
+    if (levelDisplay) levelDisplay.textContent = level + "/3";
     if (healthDisplay) healthDisplay.textContent = Math.max(0, Math.round(player.health));
     if (scoreDisplay) scoreDisplay.textContent = score;
     if (timerDisplay) timerDisplay.textContent = Math.ceil(timeLeft);
@@ -562,10 +571,18 @@ function setupLevel(n) {
                 minX: 260, maxX: 610,
                 minY: 50, maxY: 460,
                 speed: 140
+            },
+            {
+                x: 600, y: 430,
+                vx: 0, vy: -120,
+                r: 24,
+                minX: 540, maxX: 660,
+                minY: 60, maxY: 460,
+                speed: 120
             }
         ];
 
-    } else {
+    } else if (n === 2) {
         timeLeft = 75;
 
         shelters = [
@@ -614,9 +631,36 @@ function setupLevel(n) {
                 speed: 200
             }
         ];
+    } else {
+        timeLeft = 90;
+
+        shelters = [
+            { x: 450, y: 75, r: 26, reached: false },
+            { x: 820, y: 110, r: 26, reached: false },
+            { x: 820, y: 430, r: 26, reached: false }
+        ];
+
+        obstacles = [
+            { x: 145, y: 0, w: 26, h: 175 },
+            { x: 145, y: 245, w: 26, h: 275 },
+            { x: 275, y: 105, w: 26, h: 295 },
+            { x: 395, y: 0, w: 26, h: 155 },
+            { x: 395, y: 235, w: 26, h: 285 },
+            { x: 525, y: 115, w: 26, h: 285 },
+            { x: 645, y: 0, w: 26, h: 195 },
+            { x: 645, y: 285, w: 26, h: 235 },
+            { x: 745, y: 165, w: 26, h: 190 }
+        ];
+
+        storms = [
+            { x: 220, y: 70, vx: 190, vy: 0, r: 26, minX: 180, maxX: 365, minY: 45, maxY: 475, speed: 210 },
+            { x: 340, y: 440, vx: 0, vy: -220, r: 25, minX: 310, maxX: 385, minY: 55, maxY: 470, speed: 220 },
+            { x: 470, y: 120, vx: 0, vy: 230, r: 28, minX: 430, maxX: 515, minY: 55, maxY: 470, speed: 230 },
+            { x: 700, y: 260, vx: 180, vy: 150, r: 25, minX: 675, maxX: 845, minY: 60, maxY: 465, speed: 235 }
+        ];
     }
 
-    levelDisplay.textContent = level;
+    levelDisplay.textContent = level + "/3";
     timerDisplay.textContent = timeLeft;
     scoreDisplay.textContent = score;
 }
@@ -665,24 +709,26 @@ function showOverlay(title, message, buttonText, callback) {
 }
 
 function winLevel() {
+    gameState = "finished";
     score += Math.ceil(timeLeft * 10);
     scoreDisplay.textContent = score;
+    playSound("victory");
 
-    if (level === 1) {
-        showOverlay(
-            "LEVEL 1 COMPLETE! 🎉",
-            "Excellent survival! You reached the first shelter.<br><br>Level 2 contains two shelters and faster storms.",
-            "PLAY LEVEL 2",
-            startLevelTwo
-        );
+    if (level < 3) {
+        unlockedLevel = Math.max(unlockedLevel, level + 1);
+        sessionStorage.setItem("stormChaserUnlocked", unlockedLevel);
+        overlayTitle.textContent = "LEVEL " + level + " COMPLETE! 🎉";
+        overlayText.innerHTML =
+            "Excellent survival! You reached all shelters.<br><br>Score: " + score +
+            "<br>Click NEXT LEVEL to continue.";
     } else {
-        showOverlay(
-            "🏆 YOU SURVIVED!",
-            "Congratulations! You survived both storm levels!<br><br>Final Score: " + score,
-            "PLAY AGAIN",
-            startGame
-        );
+        overlayTitle.textContent = "🏆 YOU SURVIVED ALL 3 LEVELS!";
+        overlayText.innerHTML =
+            "Congratulations! You survived the extreme storm!<br><br>Final Score: " + score;
     }
+
+    setOverlayMode("win");
+    overlay.classList.remove("hidden");
 }
 
 function loseGame(reason) {
@@ -1370,16 +1416,12 @@ if (soundBtn) {
             if (gameState === "playing") {
                 gameState = "paused";
                 overlayTitle.textContent = "⏸ PAUSED";
-                overlayText.innerHTML = "Game paused. Click RESUME to continue surviving the storm.";
-                startBtn.textContent = "RESUME";
-                overlay.style.display = "flex";
+                overlayText.innerHTML = "Game paused. Choose an option below.";
+                setOverlayMode("paused");
+                overlay.classList.remove("hidden");
                 pauseBtn.textContent = "▶ RESUME";
             } else if (gameState === "paused") {
-                gameState = "playing";
-                overlay.style.display = "none";
-                pauseBtn.textContent = "⏸ PAUSE";
-                lastTime = performance.now();
-                animationId = requestAnimationFrame(gameLoop);
+                resumeGame();
             }
         });
     }
@@ -1387,21 +1429,92 @@ if (soundBtn) {
     if (menuBtn) {
         menuBtn.addEventListener("click", () => {
             playSound("click");
-            gameState = "menu";
-            if (animationId) {
-                cancelAnimationFrame(animationId);
-                animationId = null;
-            }
-            overlayTitle.textContent = "⛈ STORM CHASER";
-            overlayText.innerHTML = "A dangerous storm is approaching!<br>Navigate through obstacles and reach the safe shelter.<br>Avoid the red storm cells.<br><br>Use ARROW KEYS or WASD to move.";
-            startBtn.textContent = "START GAME";
-            overlay.style.display = "flex";
-            if (pauseBtn) pauseBtn.textContent = "⏸ PAUSE";
-            setupLevel(1);
-            updateHUD();
-            draw();
+            returnToMainMenu();
         });
     }
+
+let unlockedLevel = Number(sessionStorage.getItem("stormChaserUnlocked") || 1);
+const nextLevelBtn = document.getElementById("nextLevelBtn");
+const resumeBtn = document.getElementById("resumeBtn");
+const retryBtn = document.getElementById("retryBtn");
+const overlayRestartBtn = document.getElementById("overlayRestartBtn");
+const overlayMenuBtn = document.getElementById("overlayMenuBtn");
+
+function setOverlayMode(mode) {
+    const allBtns = [startBtn, instructionsBtn, soundBtn, nextLevelBtn, resumeBtn, retryBtn, overlayRestartBtn, overlayMenuBtn];
+    allBtns.forEach(b => b && b.classList.add("hidden"));
+
+    if (mode === "menu") {
+        [startBtn, instructionsBtn, soundBtn].forEach(b => b && b.classList.remove("hidden"));
+    } else if (mode === "paused") {
+        [resumeBtn, overlayRestartBtn, overlayMenuBtn].forEach(b => b && b.classList.remove("hidden"));
+    } else if (mode === "win") {
+        if (level < 3) {
+            [nextLevelBtn, retryBtn, overlayMenuBtn].forEach(b => b && b.classList.remove("hidden"));
+        } else {
+            [retryBtn, overlayMenuBtn].forEach(b => b && b.classList.remove("hidden"));
+        }
+    } else if (mode === "lose") {
+        [retryBtn, overlayMenuBtn].forEach(b => b && b.classList.remove("hidden"));
+    }
+}
+
+function resumeGame() {
+    if (gameState !== "paused") return;
+    gameState = "playing";
+    overlay.classList.add("hidden");
+    if (pauseBtn) pauseBtn.textContent = "⏸ PAUSE";
+    lastTime = performance.now();
+    animationId = requestAnimationFrame(gameLoop);
+}
+
+function returnToMainMenu() {
+    gameState = "menu";
+    if (animationId) {
+        cancelAnimationFrame(animationId);
+        animationId = null;
+    }
+    overlayTitle.textContent = "⛈ STORM CHASER";
+    overlayText.innerHTML = "A dangerous storm is approaching!<br>Navigate through obstacles and reach the safe shelter.<br>Avoid the red storm cells.<br><br>Use ARROW KEYS or WASD to move.";
+    startBtn.textContent = "▶ START GAME";
+    startBtn.onclick = null;
+    setOverlayMode("menu");
+    overlay.classList.remove("hidden");
+    if (pauseBtn) pauseBtn.textContent = "⏸ PAUSE";
+    setupLevel(1);
+    updateHUD();
+    draw();
+}
+
+if (resumeBtn) resumeBtn.addEventListener("click", () => { playSound("click"); resumeGame(); });
+if (overlayRestartBtn) overlayRestartBtn.addEventListener("click", () => { playSound("click"); startLevel(level); });
+if (retryBtn) retryBtn.addEventListener("click", () => { playSound("click"); startLevel(level); });
+if (overlayMenuBtn) overlayMenuBtn.addEventListener("click", () => { playSound("click"); returnToMainMenu(); });
+if (nextLevelBtn) {
+    nextLevelBtn.addEventListener("click", () => {
+        playSound("click");
+        const next = Math.min(3, level + 1);
+        if (next <= unlockedLevel) {
+            startLevel(next);
+        }
+    });
+}
+
+function startLevel(n) {
+    if (animationId) {
+        cancelAnimationFrame(animationId);
+        animationId = null;
+    }
+    setupLevel(n);
+    gameState = "playing";
+    overlay.classList.add("hidden");
+    if (pauseBtn) pauseBtn.textContent = "⏸ PAUSE";
+    updateHUD();
+    lastTime = performance.now();
+    animationId = requestAnimationFrame(gameLoop);
+}
+
+setOverlayMode("menu");
 
 createRain();
 setupLevel(1);
